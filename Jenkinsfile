@@ -2,8 +2,8 @@ pipeline {
     agent any
 
     parameters {
-        string(name: 'MODEL_PATH', defaultValue: '/var/jenkins_home/models/best_model.keras',
-               description: 'Path on the Jenkins/Docker host to the trained best_model.keras file')
+        string(name: 'MODEL_PATH', defaultValue: '/models/best_model.keras',
+               description: 'Path (as seen by the Jenkins agent) to the trained best_model.keras file')
         string(name: 'HOST_PORT', defaultValue: '8501',
                description: 'Port the website is published on')
     }
@@ -61,19 +61,19 @@ pipeline {
                 sh '''
                     docker rm -f ${CONTAINER_NAME} || true
 
-                    MODEL_MOUNT=""
+                    docker create \
+                        --name ${CONTAINER_NAME} \
+                        --restart unless-stopped \
+                        -p ${HOST_PORT}:8501 \
+                        ${IMAGE_NAME}:${BUILD_NUMBER}
+
                     if [ -f "${MODEL_PATH}" ]; then
-                        MODEL_MOUNT="-v ${MODEL_PATH}:/app/models/best_model.keras:ro"
+                        docker cp "${MODEL_PATH}" ${CONTAINER_NAME}:/app/models/best_model.keras
                     else
                         echo "WARNING: ${MODEL_PATH} not found - the site will start without a model."
                     fi
 
-                    docker run -d \
-                        --name ${CONTAINER_NAME} \
-                        --restart unless-stopped \
-                        -p ${HOST_PORT}:8501 \
-                        ${MODEL_MOUNT} \
-                        ${IMAGE_NAME}:${BUILD_NUMBER}
+                    docker start ${CONTAINER_NAME}
                 '''
             }
         }

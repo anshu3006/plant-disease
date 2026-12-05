@@ -89,16 +89,23 @@ Open <http://localhost:8501>.
 
 **Jenkins (automated)**
 
-1. The Jenkins agent needs Docker installed and permission to run it
-   (for example, add the `jenkins` user to the `docker` group).
-2. Copy `best_model.keras` to the Jenkins host, e.g. `/var/jenkins_home/models/best_model.keras`.
-3. In Jenkins create a **Pipeline** job → *Pipeline script from SCM* → Git → this repository,
-   branch `main`, script path `Jenkinsfile`.
-4. Run **Build with Parameters**. `MODEL_PATH` is the model file on the host and `HOST_PORT` is
-   the port the site is published on (default `8501`).
+The `jenkins/` folder contains a ready-to-run Jenkins setup (Jenkins in Docker, with the Docker CLI,
+required plugins, an `admin` user and the `plant-disease` pipeline job created on start-up).
+
+1. Install Docker Desktop and start it.
+2. Put `best_model.keras` in a folder, e.g. `C:\plant-disease-project\model\`.
+3. Start Jenkins:
+
+   ```powershell
+   powershell -File jenkins\start-jenkins.ps1 -ModelDir C:\plant-disease-project\model
+   ```
+
+4. Open <http://localhost:8080>, sign in as `admin` (the password is written to
+   `jenkins-admin-password.txt`, next to the repository folder) and run the `plant-disease` job.
 
 The pipeline checks out the code, builds the image, runs a health-check on a test container, then
-replaces the running `plant-disease-app` container with the new version.
+replaces the running `plant-disease-app` container with the new version. The site is published at
+<http://localhost:8501> (change with the `HOST_PORT` parameter).
 
 ## Method summary
 
