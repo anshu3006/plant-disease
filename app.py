@@ -1,4 +1,4 @@
-"""Plant disease detection demo.  Run:  streamlit run app.py"""
+"""Plant disease detection web app.  Run:  streamlit run app.py"""
 import json
 import pathlib
 
@@ -7,11 +7,37 @@ import pandas as pd
 import streamlit as st
 from PIL import Image, ImageOps
 
+from inference import center_crop, plant_of, restrict_to_plant
+
 ROOT = pathlib.Path(__file__).parent
 MODEL_DIR = ROOT / "models"
 DEFAULT_THRESHOLD = 0.6
+UNKNOWN_PLANT = "Not sure"
 
-st.set_page_config(page_title="Plant Disease Detection", page_icon="🌿", layout="wide")
+st.set_page_config(page_title="Plant Disease Detection", layout="wide")
+
+st.markdown(
+    """
+    <style>
+      #MainMenu, footer, [data-testid="stToolbar"], [data-testid="stDecoration"] {display: none;}
+      .block-container {max-width: 1100px; padding-top: 2rem; padding-bottom: 3rem;}
+      [data-testid="stHeading"] h1 {font-size: 1.9rem; font-weight: 600; padding-bottom: 0;}
+      [data-testid="stHeading"] h3 {font-size: 1.1rem; font-weight: 600; padding-bottom: .25rem;}
+      .subtitle {color: #5b616b; margin: .25rem 0 1.5rem 0;}
+      .result {border: 1px solid #d8dcd6; border-radius: 6px; padding: 1rem 1.25rem; margin-bottom: 1rem;}
+      .result .label {color: #5b616b; font-size: .8rem; text-transform: uppercase; letter-spacing: .04em;}
+      .result .value {font-size: 1.35rem; font-weight: 600; margin: .1rem 0 .5rem 0;}
+      .status {display: inline-block; font-size: .8rem; font-weight: 600; padding: .15rem .55rem;
+               border-radius: 4px;}
+      .status.ok {background: #e6f1e8; color: #1e5a2b;}
+      .status.bad {background: #f8e7e5; color: #8a2a1f;}
+      .status.unsure {background: #f3eedf; color: #6b5418;}
+      .note {color: #5b616b; font-size: .85rem; border-top: 1px solid #e4e6e2; padding-top: .75rem;
+             margin-top: 2rem;}
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
 
 
 def norm(s):
@@ -40,81 +66,116 @@ def load_metadata():
     return class_names, model_info, {norm(k): v for k, v in info.items()}
 
 
-st.title("🌿 Plant Disease Detection")
-st.caption("Transfer learning (MobileNetV2 / ResNet50V2 / EfficientNetB0) fine-tuned on PlantVillage + PlantDoc")
+st.title("Plant Disease Detection")
+st.markdown(
+    '<p class="subtitle">Upload a photo of a single leaf to identify the crop, check for disease '
+    "and see recommended treatment.</p>",
+    unsafe_allow_html=True,
+)
 
 if not (MODEL_DIR / "best_model.keras").exists():
-    st.error("No trained model found. Run `train.ipynb` on Google Colab, then copy "
-             "`best_model.keras`, `class_names.json` and `model_info.json` into the `models/` folder.")
+    st.warning("The model file is not available. Copy `best_model.keras` into the `models/` folder "
+               "(or mount it into the container) and reload this page.")
     st.stop()
 
 class_names, model_info, disease_info = load_metadata()
-model = load_model()
-img_size = model.input_shape[1]
-
-with st.sidebar:
-    st.header("Settings")
-    threshold = st.slider("Confidence threshold", 0.0, 1.0,
-                          float(model_info.get("confidence_threshold", DEFAULT_THRESHOLD)), 0.05)
-    show_cam = st.checkbox("Show Grad-CAM heatmap", value=True)
-    st.markdown("**Tips for best results**\n- Choose the plant if you know it\n"
-                "- One leaf, close-up\n- Good light, no blur")
-    if model_info:
-        st.caption(f"Model: {model_info.get('model', '?')}")
-
-source = st.radio("Image source", ["Upload a photo", "Use camera"], horizontal=True)
-file = st.file_uploader("Leaf photo", type=["jpg", "jpeg", "png"]) if source == "Upload a photo" \
-    else st.camera_input("Take a photo of a leaf")
-
-if file is None:
-    st.info("Upload or take a photo of a single leaf to get a diagnosis.")
-    st.stop()
-
-from inference import center_crop, plant_of, restrict_to_plant  # noqa: E402
-
-image = ImageOps.exif_transpose(Image.open(file)).convert("RGB")
-
 plants = sorted({plant_of(c) for c in class_names})
-chosen = st.selectbox("Which plant is this?", ["I don't know"] + plants,
-                      help="Choosing the plant makes field photos much more accurate.")
 
-crop = center_crop(image, img_size)
-arr = np.asarray(crop, dtype=np.float32)
+col_input, col_result = st.columns([2, 3], gap="large")
 
-from gradcam import grad_cam, overlay  # noqa: E402  (imports TensorFlow)
+with col_input:
+    st.subheader("Leaf photo")
+    source = st.radio("Image source", ["Upload", "Camera"], horizontal=True,
+                      label_visibility="collapsed")
+    file = st.file_uploader("Choose an image (JPG or PNG)", type=["jpg", "jpeg", "png"]) \
+        if source == "Upload" else st.camera_input("Take a photo of a leaf")
+    chosen = st.selectbox("Plant", [UNKNOWN_PLANT] + plants,
+                          help="Selecting the plant noticeably improves accuracy on field photos.")
 
-with st.spinner("Analysing..."):
-    probs = model.predict_on_batch(arr[None])[0]
-    if chosen != "I don't know":
-        probs = restrict_to_plant(probs, class_names, chosen)
-    idx = int(np.argmax(probs))
-    cam, _, _ = grad_cam(model, arr, idx)
+    with st.expander("Advanced options"):
+        threshold = st.slider("Confidence threshold", 0.0, 1.0,
+                              float(model_info.get("confidence_threshold", DEFAULT_THRESHOLD)), 0.05)
+        show_cam = st.checkbox("Show Grad-CAM heatmap", value=True)
+        if model_info:
+            st.caption(f"Model: {model_info.get('model', 'unknown')}")
 
-plant, condition = pretty(class_names[idx])
-confidence = float(probs[idx])
-info = disease_info.get(norm(class_names[idx]), {})
+    st.caption("For best results use one leaf, close up, in good light.")
 
-left, right = st.columns(2)
-with left:
-    st.image(crop, caption="What the model sees", width="stretch")
-with right:
+with col_result:
+    st.subheader("Result")
+    if file is None:
+        st.info("No image yet. Upload or capture a leaf photo to see the diagnosis.")
+        st.stop()
+
+    from gradcam import grad_cam, overlay  # noqa: E402  (imports TensorFlow)
+
+    model = load_model()
+    img_size = model.input_shape[1]
+    image = ImageOps.exif_transpose(Image.open(file)).convert("RGB")
+    crop = center_crop(image, img_size)
+    arr = np.asarray(crop, dtype=np.float32)
+
+    with st.spinner("Analysing image..."):
+        probs = model.predict_on_batch(arr[None])[0]
+        if chosen != UNKNOWN_PLANT:
+            probs = restrict_to_plant(probs, class_names, chosen)
+        idx = int(np.argmax(probs))
+        cam, _, _ = grad_cam(model, arr, idx) if show_cam else (None, None, None)
+
+    plant, condition = pretty(class_names[idx])
+    confidence = float(probs[idx])
+    info = disease_info.get(norm(class_names[idx]), {})
+    healthy = "healthy" in condition.lower()
+
+    if confidence < threshold:
+        status = '<span class="status unsure">Low confidence</span>'
+    elif healthy:
+        status = '<span class="status ok">Healthy</span>'
+    else:
+        status = '<span class="status bad">Disease detected</span>'
+
+    st.markdown(
+        f"""
+        <div class="result">
+          {status}
+          <div class="label" style="margin-top:.75rem">Plant</div>
+          <div class="value">{plant}</div>
+          <div class="label">Condition</div>
+          <div class="value">{condition.capitalize()}</div>
+          <div class="label">Confidence</div>
+          <div class="value">{confidence:.1%}</div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    if confidence < threshold:
+        st.write("The model is not confident about this photo. Try selecting the plant, or use a "
+                 "clearer close-up of a single leaf.")
+    elif info:
+        st.markdown(f"**Description**  \n{info['description']}")
+        st.markdown(f"**Recommended action**  \n{info['treatment']}")
+
+    img_cols = st.columns(2 if show_cam else 1)
+    img_cols[0].image(crop, caption="Input (centre crop)", width="stretch")
     if show_cam:
-        st.image(overlay(arr.astype(np.uint8), cam), caption="Grad-CAM: red = where the model looked",
-                 width="stretch")
+        img_cols[1].image(overlay(arr.astype(np.uint8), cam),
+                          caption="Grad-CAM: highlighted areas influenced the prediction",
+                          width="stretch")
 
-if confidence < threshold:
-    st.warning(f"Not sure ({confidence:.0%} confidence). Try choosing the plant, or a clearer "
-               f"close-up of one leaf. Best guess: **{plant} – {condition}**.")
-elif "healthy" in condition.lower():
-    st.success(f"### {plant}: Healthy ✅  \nConfidence: {confidence:.1%}")
-else:
-    st.error(f"### {plant}: {condition}  \nConfidence: {confidence:.1%}")
+    st.markdown("**Top predictions**")
+    top = np.argsort(probs)[::-1][:3]
+    st.dataframe(
+        pd.DataFrame({
+            "Plant": [pretty(class_names[i])[0] for i in top],
+            "Condition": [pretty(class_names[i])[1] for i in top],
+            "Confidence": [float(probs[i]) for i in top],
+        }),
+        hide_index=True,
+        width="stretch",
+        column_config={"Confidence": st.column_config.ProgressColumn(
+            "Confidence", format="percent", min_value=0.0, max_value=1.0)},
+    )
 
-if info and confidence >= threshold:
-    st.markdown(f"**About:** {info['description']}")
-    st.markdown(f"**What to do:** {info['treatment']}")
-
-st.subheader("Top 3 predictions")
-top = np.argsort(probs)[::-1][:3]
-st.bar_chart(pd.DataFrame({"confidence": probs[top]},
-                          index=[" – ".join(pretty(class_names[i])) for i in top]), horizontal=True)
+st.markdown('<p class="note">Results are for guidance only. Confirm serious cases with a local '
+            "agricultural extension officer before treating crops.</p>", unsafe_allow_html=True)

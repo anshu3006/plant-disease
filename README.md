@@ -1,4 +1,4 @@
-# 🌿 Plant Disease Detection using Transfer Learning
+# Plant Disease Detection using Transfer Learning
 
 Detects 38 plant leaf diseases (14 crops) from a photo. ImageNet-pretrained CNNs are fine-tuned on
 **PlantVillage**, then adapted to real field photos from **PlantDoc**. Grad-CAM heatmaps show which
@@ -70,6 +70,35 @@ Free hosting on **Hugging Face Spaces**:
 1. Create an account at <https://huggingface.co> → **New Space** → SDK: **Streamlit**.
 2. Upload `app.py`, `gradcam.py`, `disease_info.json`, `requirements.txt` and the `models/` folder.
 3. The Space builds and gives you a public link.
+
+## Deployment with Docker and Jenkins
+
+The trained model (`best_model.keras`) is not stored in Git, so it is mounted into the container
+at run time.
+
+**Docker (manual)**
+
+```bash
+docker build -t plant-disease .
+docker run -d --name plant-disease-app -p 8501:8501 \
+  -v /path/to/best_model.keras:/app/models/best_model.keras:ro \
+  plant-disease
+```
+
+Open <http://localhost:8501>.
+
+**Jenkins (automated)**
+
+1. The Jenkins agent needs Docker installed and permission to run it
+   (for example, add the `jenkins` user to the `docker` group).
+2. Copy `best_model.keras` to the Jenkins host, e.g. `/var/jenkins_home/models/best_model.keras`.
+3. In Jenkins create a **Pipeline** job → *Pipeline script from SCM* → Git → this repository,
+   branch `main`, script path `Jenkinsfile`.
+4. Run **Build with Parameters**. `MODEL_PATH` is the model file on the host and `HOST_PORT` is
+   the port the site is published on (default `8501`).
+
+The pipeline checks out the code, builds the image, runs a health-check on a test container, then
+replaces the running `plant-disease-app` container with the new version.
 
 ## Method summary
 

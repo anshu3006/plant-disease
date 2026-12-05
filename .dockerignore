@@ -1,0 +1,16 @@
+.git
+.venv
+venv
+__pycache__
+*.pyc
+data
+outputs
+docs
+notebook_src
+test_images
+train.ipynb
+models/*.keras
+models/*.csv
+Jenkinsfile
+Dockerfile
+.dockerignore
