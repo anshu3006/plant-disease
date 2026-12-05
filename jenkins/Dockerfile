@@ -5,6 +5,8 @@ USER root
 
 # Docker CLI only; builds run on the host's Docker engine through the mounted socket.
 COPY --from=docker:27-cli /usr/local/bin/docker /usr/local/bin/docker
+COPY --from=docker:27-cli /usr/local/libexec/docker/cli-plugins /usr/local/libexec/docker/cli-plugins
+ENV DOCKER_BUILDKIT=1
 
 RUN jenkins-plugin-cli --plugins \
     workflow-aggregator \

@@ -15,3 +15,6 @@ Jenkinsfile
 Dockerfile
 .dockerignore
 jenkins
+README.md
+REPORT_OUTLINE.md
+.gitignore
