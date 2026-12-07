@@ -7,7 +7,7 @@ pipeline {
         string(name: 'HOST_PORT', defaultValue: '8501',
                description: 'Port the website is published on')
         string(name: 'HF_SPACE', defaultValue: '',
-               description: 'Hugging Face Space to publish to, e.g. username/plant-disease (leave empty to skip). Needs a "hf-token" Secret text credential.')
+               description: 'Hugging Face Space to publish to, e.g. plant-disease or username/plant-disease (leave empty to skip). Needs a "hf-token" Secret text credential.')
     }
 
     environment {
@@ -92,7 +92,6 @@ pipeline {
                             python deploy/publish_hf_space.py ${HF_SPACE} ${MODEL_PATH}"
                     '''
                 }
-                echo "Public site: https://huggingface.co/spaces/${params.HF_SPACE}"
             }
         }
     }

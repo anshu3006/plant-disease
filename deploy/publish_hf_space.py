@@ -1,6 +1,6 @@
 """Publish the app to a Hugging Face Docker Space.
 
-Usage:  HF_TOKEN=... python deploy/publish_hf_space.py <user>/<space-name> [path/to/best_model.keras]
+Usage:  HF_TOKEN=... python deploy/publish_hf_space.py [<user>/]<space-name> [path/to/best_model.keras]
 """
 import pathlib
 import shutil
@@ -40,6 +40,8 @@ def main():
     model = pathlib.Path(sys.argv[2]) if len(sys.argv) > 2 else None
 
     api = HfApi()  # reads HF_TOKEN from the environment
+    if "/" not in space_id:  # only a Space name was given: use the token owner's account
+        space_id = f"{api.whoami()['name']}/{space_id}"
     api.create_repo(space_id, repo_type="space", space_sdk="docker", exist_ok=True)
 
     with tempfile.TemporaryDirectory() as tmp:
