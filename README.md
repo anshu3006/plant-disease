@@ -107,6 +107,17 @@ The pipeline checks out the code, builds the image, runs a health-check on a tes
 replaces the running `plant-disease-app` container with the new version. The site is published at
 <http://localhost:8501> (change with the `HOST_PORT` parameter).
 
+**Public deployment (Hugging Face Spaces)**
+
+The pipeline can also publish the site to a free Hugging Face Docker Space:
+
+1. Create a Hugging Face **Write** access token.
+2. In Jenkins add a credential: *Kind* = Secret text, *ID* = `hf-token`, *Secret* = the token.
+3. Run the job with `HF_SPACE` set to `<your-username>/plant-disease`.
+
+The last stage uploads the app and the model to the Space, which builds the Docker image and serves
+it at `https://huggingface.co/spaces/<your-username>/plant-disease`.
+
 ## Method summary
 
 - **Data:** PlantVillage, 54,305 images, 38 classes, split 70/15/15 (stratified).

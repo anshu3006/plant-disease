@@ -6,12 +6,15 @@ pipeline {
                description: 'Path (as seen by the Jenkins agent) to the trained best_model.keras file')
         string(name: 'HOST_PORT', defaultValue: '8501',
                description: 'Port the website is published on')
+        string(name: 'HF_SPACE', defaultValue: '',
+               description: 'Hugging Face Space to publish to, e.g. username/plant-disease (leave empty to skip). Needs a "hf-token" Secret text credential.')
     }
 
     environment {
         IMAGE_NAME     = 'plant-disease'
         CONTAINER_NAME = 'plant-disease-app'
         TEST_CONTAINER = "plant-disease-test-${BUILD_NUMBER}"
+        JENKINS_CONTAINER = 'jenkins'
     }
 
     options {
@@ -75,6 +78,21 @@ pipeline {
 
                     docker start ${CONTAINER_NAME}
                 '''
+            }
+        }
+
+        stage('Publish to Hugging Face') {
+            when { expression { return params.HF_SPACE?.trim() } }
+            steps {
+                withCredentials([string(credentialsId: 'hf-token', variable: 'HF_TOKEN')]) {
+                    // Runs in a throwaway Python container that shares the Jenkins workspace and model volume.
+                    sh '''
+                        docker run --rm --volumes-from ${JENKINS_CONTAINER} -w "${WORKSPACE}" -e HF_TOKEN \
+                            python:3.11-slim sh -c "pip install -q --root-user-action=ignore huggingface_hub && \
+                            python deploy/publish_hf_space.py ${HF_SPACE} ${MODEL_PATH}"
+                    '''
+                }
+                echo "Public site: https://huggingface.co/spaces/${params.HF_SPACE}"
             }
         }
     }
